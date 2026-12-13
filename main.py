@@ -1,19 +1,35 @@
+import os
+from email.message import EmailMessage
+
 import requests
-import send_email as se
 
-topic = "tesla"
-api_key = "c4ad9e4bb4934f95adfafbeb6a156973"
+from send_email import send_email
 
-url = f"https://newsapi.org/v2/everything?q={topic}&from=2025-10-18&sortBy=publishedAt&apiKey=c4ad9e4bb4934f95adfafbeb6a156973&language=en"
 
-request = requests.get(url)
-context = request.json()
-massage = ""
+def main():
+    topic = os.getenv("NEWS_TOPIC", "Tesla")
+    response = requests.get(
+        "https://newsapi.org/v2/everything",
+        headers={"X-Api-Key": os.environ["NEWS_API_KEY"]},
+        params={"q": topic, "sortBy": "publishedAt", "language": "en", "pageSize": 19},
+        timeout=20,
+    )
+    response.raise_for_status()
+    stories = [
+        "\n".join(filter(None, [item["title"], item.get("description"), item.get("url")]))
+        for item in response.json()["articles"] if item.get("title")
+    ]
+    if not stories:
+        print("No matching articles.")
+        return
 
-for article in context['articles'][:19]:
-    if article['title'] is not None:
-        massage += "subject : today news\n" + article['title'] + "\n" + article['description'] + "\n" + article['url'] + 2*"\n"
-        
-        
-massage = massage.encode('utf-8')
-se.send_email(massage)
+    message = EmailMessage()
+    message["Subject"] = f"News digest | {topic}"
+    message["From"] = os.environ["SMTP_USERNAME"]
+    message["To"] = os.environ["NEWS_RECIPIENT"]
+    message.set_content("\n\n".join(stories))
+    send_email(message.as_bytes())
+
+
+if __name__ == "__main__":
+    main()
